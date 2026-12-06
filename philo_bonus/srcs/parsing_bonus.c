@@ -12,93 +12,67 @@
 
 #include "philo_bonus.h"
 
-int	check_int(int sign, int *n)
+static int	parse_number(char *str, long *out)
 {
-	if (!sign && *n == INT_MIN)
-		return (2);
-	if (*n < 0 && *n != INT_MIN)
-		return (2);
-	return (0);
-}
+	long	n;
+	int		i;
 
-int	ft_atoi(const char *str, int *n)
-{
-	int	sign;
-
-	sign = 0;
-	*n = 0;
-	if (*str == '-')
-		sign = 1;
-	if (*str == '-' || *str == '+')
-		str++;
-	if (*str < '0' && *str > '9')
-		return (-1);
-	while (*str >= '0' && *str <= '9')
+	i = 0;
+	if (str[i] == '+')
+		i++;
+	if (!str[i])
+		return (1);
+	n = 0;
+	while (str[i] >= '0' && str[i] <= '9')
 	{
-		*n *= 10;
-		*n += *str - '0';
-		if (check_int(sign, n))
-			return (2);
-		str++;
-	}
-	if (sign)
-		*n *= -1;
-	if (*str == '\0')
-		return (0);
-	return (1);
-}
-
-int	check_ll(int sign, t_msec *n)
-{
-	if (!sign && *n == LLONG_MIN)
-		return (2);
-	if (*n < 0 && *n != LLONG_MIN)
-		return (2);
-	return (0);
-}
-
-int	ft_atoll(const char *str, t_msec *n)
-{
-	int	sign;
-
-	sign = 0;
-	*n = 0;
-	if (*str == '+')
-		str++;
-	if (*str < '0' && *str > '9')
-		return (-1);
-	while (*str >= '0' && *str <= '9')
-	{
-		*n *= 10;
-		*n += *str - '0';
-		if (check_ll(sign, n))
-			return (2);
-		str++;
-	}
-	if (*str == '\0')
-		return (0);
-	return (1);
-}
-
-int	parse_args(int argc, char **argv, t_params *params)
-{
-	params->must_eat_count = -1;
-	if (argc != 6 && argc != 5)
-		return (1);
-	if (ft_atoi(argv[1], &params->num_philos))
-		return (1);
-	if (ft_atoll(argv[2], &params->time_to_die))
-		return (1);
-	if (ft_atoll(argv[3], &params->time_to_eat))
-		return (1);
-	if (ft_atoll(argv[4], &params->time_to_sleep))
-		return (1);
-	if (argc == 6)
-	{
-		if (ft_atoi(argv[5], &params->must_eat_count))
+		n = n * 10 + (str[i] - '0');
+		if (n > INT_MAX)
 			return (1);
+		i++;
 	}
-	if (params->num_philos == 0 || params->must_eat_count == 0)
+	if (str[i])
 		return (1);
+	*out = n;
+	return (0);
+}
+
+/*
+** Com número ímpar de filósofos, pensar por (2 * eat - sleep) impede que
+** quem acabou de comer volte à mesa antes do mais faminto.
+*/
+static void	set_think_time(t_philo *ph)
+{
+	ph->think_time = 0;
+	if (ph->nb_philos % 2 == 1)
+		ph->think_time = ph->time_to_eat * 2 - ph->time_to_sleep;
+	if (ph->think_time < 0)
+		ph->think_time = 0;
+}
+
+int	parse_args(int argc, char **argv, t_philo *ph)
+{
+	long	values[5];
+	int		i;
+
+	if (argc != 5 && argc != 6)
+		return (error_msg("Usage: ./philo_bonus number_of_philosophers "
+				"time_to_die time_to_eat time_to_sleep "
+				"[number_of_times_each_philosopher_must_eat]"), 1);
+	values[4] = -1;
+	i = 1;
+	while (i < argc)
+	{
+		if (parse_number(argv[i], &values[i - 1]) != 0)
+			return (error_msg("Invalid argument"), 1);
+		i++;
+	}
+	if (values[0] < 1)
+		return (error_msg("Invalid number of philosophers"), 1);
+	ph->nb_philos = values[0];
+	ph->time_to_die = values[1] * 1000;
+	ph->time_to_eat = values[2] * 1000;
+	ph->time_to_sleep = values[3] * 1000;
+	ph->must_eat = values[4];
+	set_think_time(ph);
 	return (0);
 }

@@ -15,6 +15,7 @@
 void	think(t_philo *philo)
 {
 	print_msg(philo, "is thinking");
+	sleep_us(philo->data->think_time, philo->data);
 }
 
 void	take_forks(t_philo *philo)
@@ -38,14 +39,26 @@ void	take_forks(t_philo *philo)
 	print_msg(philo, "has taken a fork");
 }
 
+/*
+** A refeição só começa sob meal_lock: se o prazo já estourou, o filósofo
+** morre aqui mesmo e nunca chega a comer depois de morto.
+*/
 void	eat(t_philo *philo)
 {
+	long	now;
+
 	pthread_mutex_lock(philo->meal_lock);
-	philo->last_meal = get_time_us();
-	philo->meals_eaten++;
+	now = get_time_us();
+	if (now - philo->last_meal >= philo->data->time_to_die)
+		announce_death(philo->data, philo->index);
+	else
+	{
+		philo->last_meal = now;
+		philo->meals_eaten++;
+	}
 	pthread_mutex_unlock(philo->meal_lock);
 	print_msg(philo, "is eating");
-	sleep_ms(philo->data->time_to_eat / 1000, philo->data);
+	sleep_us(philo->data->time_to_eat, philo->data);
 	pthread_mutex_unlock(philo->right_fork);
 	pthread_mutex_unlock(philo->left_fork);
 }
@@ -53,5 +66,5 @@ void	eat(t_philo *philo)
 void	philo_sleep(t_philo *philo)
 {
 	print_msg(philo, "is sleeping");
-	sleep_ms(philo->data->time_to_sleep / 1000, philo->data);
+	sleep_us(philo->data->time_to_sleep, philo->data);
 }

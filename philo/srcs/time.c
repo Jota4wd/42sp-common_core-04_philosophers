@@ -17,27 +17,28 @@ long	get_time_us(void)
 	struct timeval	tv;
 
 	gettimeofday(&tv, NULL);
-	return (tv.tv_sec * 1000000 + tv.tv_usec);
+	return (tv.tv_sec * 1000000L + tv.tv_usec);
 }
 
-void	sleep_ms(long ms, t_data *data)
+/*
+** Dorme em blocos cada vez menores até o alvo: pouca CPU, precisão de
+** décimos de ms e saída rápida quando a simulação para.
+*/
+void	sleep_us(long us, t_data *data)
 {
-	long	start;
-	long	elapsed;
+	long	end;
 	long	remaining;
 
-	start = get_time_us();
-	while (!is_stopped(data))
+	end = get_time_us() + us;
+	remaining = us;
+	while (remaining > 0 && !is_stopped(data))
 	{
-		elapsed = get_time_us() - start;
-		if (elapsed >= ms * 1000)
-			break ;
-		remaining = (ms * 1000) - elapsed;
-		if (remaining > 10000)
-			usleep(5000);
+		if (remaining > 20000)
+			usleep(10000);
 		else if (remaining > 1000)
-			usleep(500);
+			usleep(remaining / 2);
 		else
 			usleep(100);
+		remaining = end - get_time_us();
 	}
 }

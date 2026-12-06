@@ -15,18 +15,22 @@
 int	main(int argc, char **argv)
 {
 	t_table	table;
+	int		status;
 
 	if (argc != 5 && argc != 6)
 	{
-		error_exit("Usage: ./philo nb_philos time_die time_eat "
-			"time_sleep [must_eat]");
+		error_exit("Usage: ./philo number_of_philosophers time_to_die "
+			"time_to_eat time_to_sleep "
+			"[number_of_times_each_philosopher_must_eat]");
 		return (1);
 	}
 	if (parse_args(argc, argv, &table.data) != 0)
 		return (1);
+	if (table.data.must_eat_count == 0)
+		return (0);
 	if (init_table(&table) != 0)
 		return (1);
-	start_simulation(&table);
+	status = start_simulation(&table);
 	cleanup(&table);
-	return (0);
+	return (status);
 }

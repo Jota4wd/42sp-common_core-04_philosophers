@@ -21,3 +21,10 @@ bool	is_stopped(t_data *data)
 	pthread_mutex_unlock(&data->stop_lock);
 	return (stopped);
 }
+
+void	stop_simulation(t_data *data)
+{
+	pthread_mutex_lock(&data->stop_lock);
+	data->stop = true;
+	pthread_mutex_unlock(&data->stop_lock);
+}

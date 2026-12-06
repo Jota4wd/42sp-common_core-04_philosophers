@@ -12,32 +12,33 @@
 
 #include "philo_bonus.h"
 
-t_msec	get_time_ms(void)
+long	get_time_us(void)
 {
-	struct timeval	t;
+	struct timeval	tv;
 
-	if (gettimeofday(&t, NULL))
-		return (-1);
-	return (((long long)t.tv_sec * 1000) + ((long long)t.tv_usec / 1000));
+	gettimeofday(&tv, NULL);
+	return (tv.tv_sec * 1000000L + tv.tv_usec);
 }
 
-void	wait_until(t_msec waiting_time)
+/*
+** Dorme em blocos cada vez menores até o alvo: pouca CPU e precisão de
+** décimos de ms.
+*/
+void	precise_sleep(long us)
 {
-	t_msec	t;
-	t_msec	remaining;
+	long	end;
+	long	remaining;
 
-	t = get_time_ms();
-	while (1)
+	end = get_time_us() + us;
+	remaining = us;
+	while (remaining > 0)
 	{
-		remaining = waiting_time - t;
-		if (remaining <= 0)
-			break ;
-		if (remaining > 10)
-			usleep(1000);
-		else if (remaining > 1)
-			usleep(100);
+		if (remaining > 1000000)
+			usleep(500000);
+		else if (remaining > 1000)
+			usleep(remaining / 2);
 		else
-			usleep(50);
-		t = get_time_ms();
+			usleep(100);
+		remaining = end - get_time_us();
 	}
 }

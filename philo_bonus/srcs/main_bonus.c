@@ -12,35 +12,38 @@
 
 #include "philo_bonus.h"
 
-int	main(int argc, char **argv)
+static void	init_philo(t_philo *ph)
 {
-	t_params	params;
-	t_state		state;
-
-	if (parse_args(argc, argv, &params))
-	{
-		print_usage();
-		return (0);
-	}
-	params.start_time = get_time_ms();
-	init_resources(&state, &params);
-	if (params.num_philos == 1)
-	{
-		printf("%s%lld %d %s%s\n", MAGENTA, (long long)0, 1,
-			"has taken a fork", RESET);
-		wait_until(params.start_time + params.time_to_die);
-		printf("%s%lld %d died%s\n", RED,
-			get_time_ms() - params.start_time, 1, RESET);
-		return (0);
-	}
-	create_processes(&state, &params);
-	clean_unlink();
-	return (0);
+	ph->pids = NULL;
+	ph->forks = SEM_FAILED;
+	ph->seats = SEM_FAILED;
+	ph->print = SEM_FAILED;
+	ph->full = SEM_FAILED;
+	ph->stop = SEM_FAILED;
+	ph->meal = SEM_FAILED;
+	ph->id = 0;
+	ph->meals = 0;
 }
 
-void	print_usage(void)
+int	main(int argc, char **argv)
 {
-	printf("Invalid Argument\nUsage: program_name number_of_philosophers "
-		"time_to_die time_to_eat time_to_sleep"
-		" [number_of_times_each_philosopher_must_eat]\n");
+	t_philo	ph;
+	int		status;
+
+	init_philo(&ph);
+	if (parse_args(argc, argv, &ph) != 0)
+		return (1);
+	if (ph.must_eat == 0)
+		return (0);
+	if (open_semaphores(&ph) != 0)
+		return (error_msg("Semaphore creation failed"),
+			close_semaphores(&ph), 1);
+	ph.pids = malloc(sizeof(pid_t) * ph.nb_philos);
+	if (!ph.pids)
+		return (error_msg("Malloc failed"), close_semaphores(&ph), 1);
+	memset(ph.pids, 0, sizeof(pid_t) * ph.nb_philos);
+	status = run_simulation(&ph);
+	free(ph.pids);
+	close_semaphores(&ph);
+	return (status);
 }

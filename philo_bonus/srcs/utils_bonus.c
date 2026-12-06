@@ -12,73 +12,61 @@
 
 #include "philo_bonus.h"
 
-void	init_state(t_state *state, t_params *params, int i)
+int	put_nbr(char *buf, long n)
 {
-	state->index = i;
-	state->meals_eaten = 0;
-	state->p = params;
-	state->monitoring_active = false;
+	char	tmp[20];
+	int		len;
+	int		i;
+
+	len = 0;
+	while (len == 0 || n > 0)
+	{
+		tmp[len++] = '0' + n % 10;
+		n /= 10;
+	}
+	i = 0;
+	while (i < len)
+	{
+		buf[i] = tmp[len - 1 - i];
+		i++;
+	}
+	return (len);
 }
 
-int	init_resources(t_state *state, t_params *params)
+/*
+** Monta a linha inteira e envia num único write: sem buffer do stdio,
+** nada se perde quando o processo é morto e nada se mistura num pipe.
+*/
+void	write_status(t_philo *ph, char *msg)
 {
-	clean_unlink();
-	state->forks = sem_open("/forks", O_CREAT, 0644, params->num_philos);
-	state->times_eaten_s = sem_open("/times_eaten_s", O_CREAT, 0644, 1);
-	state->dead = sem_open("/dead", O_CREAT, 0644, 1);
-	state->pr = sem_open("/pr", O_CREAT, 0644, 1);
-	state->limit = sem_open("/limit", O_CREAT, 0644, params->num_philos - 1);
-	state->finished = sem_open("/finished", O_CREAT, 0644, 0);
-	state->die_time_s = sem_open("/die_time_s", O_CREAT, 0644, 1);
-	if (state->forks == SEM_FAILED || state->times_eaten_s == SEM_FAILED
-		|| state->dead == SEM_FAILED || state->pr == SEM_FAILED
-		|| state->limit == SEM_FAILED || state->finished == SEM_FAILED
-		|| state->die_time_s == SEM_FAILED)
-		return (1);
-	clean_unlink();
-	return (0);
+	char	buf[64];
+	int		len;
+
+	len = put_nbr(buf, (get_time_us() - ph->start_time) / 1000);
+	buf[len++] = ' ';
+	len += put_nbr(buf + len, ph->id);
+	buf[len++] = ' ';
+	while (*msg)
+		buf[len++] = *msg++;
+	buf[len++] = '\n';
+	write(STDOUT_FILENO, buf, len);
 }
 
-static char	*get_color(enum e_print print)
+void	print_status(t_philo *ph, char *msg)
 {
-	if (print == e_dead)
-		return (RED);
-	if (print == e_thinking)
-		return (GREEN);
-	if (print == e_eating)
-		return (YELLOW);
-	if (print == e_sleeping)
-		return (BLUE);
-	if (print == e_fork)
-		return (MAGENTA);
-	return (RESET);
+	sem_wait(ph->print);
+	write_status(ph, msg);
+	sem_post(ph->print);
 }
 
-void	print_status(t_state *m, enum e_print print)
+void	error_msg(char *msg)
 {
-	const char	*msg[] = {
-		"has taken a fork", "is eating", "is sleeping",
-		"is thinking", "died"
-	};
-	char		*color;
+	int	len;
 
-	if (is_finished(m))
-		return ;
-	sem_wait(m->dead);
-	if (print == e_dead)
-		sem_post(m->finished);
-	sem_post(m->dead);
-	color = get_color(print);
-	sem_wait(m->pr);
-	printf("%s%lld %d %s%s\n", color, get_time_ms() - m->p->start_time,
-		m->index + 1, msg[(int)print], RESET);
-	sem_post(m->pr);
-}
-
-int	is_finished(t_state *m)
-{
-	int	value;
-
-	sem_getvalue(m->finished, &value);
-	return (value > 0);
+	len = 0;
+	while (msg[len])
+		len++;
+	write(STDERR_FILENO, "Error: ", 7);
+	write(STDERR_FILENO, msg, len);
+	write(STDERR_FILENO, "\n", 1);
 }

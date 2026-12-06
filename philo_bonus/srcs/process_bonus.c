@@ -12,49 +12,74 @@
 
 #include "philo_bonus.h"
 
-void	kill_all_processes(pid_t *pids, int count, int skip)
+/*
+** Os filhos só são recolhidos (waitpid) depois de mortos, então nenhum PID
+** é liberado antes do kill: não há risco de matar um processo alheio.
+*/
+static int	end_simulation(t_philo *ph, int count, int status)
 {
 	int	i;
 
 	i = 0;
 	while (i < count)
 	{
-		if (i != skip && pids[i] > 0)
-			kill(pids[i], SIGKILL);
+		kill(ph->pids[i], SIGKILL);
 		i++;
 	}
-}
-
-pid_t	*alloc_pids(int count)
-{
-	pid_t	*pids;
-
-	pids = malloc(sizeof(pid_t) * count);
-	return (pids);
-}
-
-void	init_and_run(t_state *states, t_params *params, int i, pid_t *p)
-{
-	init_state(states, params, i);
-	free(p);
-	philo_routine(states);
-	exit(0);
-}
-
-void	wait_processes(t_params *params, pid_t *pids)
-{
-	int	i;
-	int	status;
-
 	i = 0;
-	while (i < params->num_philos)
+	while (i < count)
 	{
-		waitpid(-1, &status, 0);
-		if (WIFEXITED(status) && WEXITSTATUS(status) == 1)
-		{
-			kill_all_processes(pids, params->num_philos, -1);
-			break ;
-		}
+		waitpid(ph->pids[i], NULL, 0);
 		i++;
 	}
+	return (status);
+}
+
+static void	*full_watcher(void *arg)
+{
+	t_philo	*ph;
+	int		i;
+
+	ph = (t_philo *)arg;
+	i = 0;
+	while (i < ph->nb_philos)
+	{
+		sem_wait(ph->full);
+		i++;
+	}
+	sem_post(ph->stop);
+	return (NULL);
+}
+
+/*
+** Todos começam no mesmo start_time, marcado um pouco no futuro, para que
+** os primeiros forks não ganhem vantagem sobre os últimos. O pai espera um
+** único sinal em stop: uma morte ou o aviso do full_watcher.
+*/
+int	run_simulation(t_philo *ph)
+{
+	pthread_t	watcher;
+	int			i;
+
+	ph->start_time = get_time_us() + 5000 + ph->nb_philos * 200L;
+	i = 0;
+	while (i < ph->nb_philos)
+	{
+		ph->pids[i] = fork();
+		if (ph->pids[i] < 0)
+			return (error_msg("Fork failed"), end_simulation(ph, i, 1));
+		if (ph->pids[i] == 0)
+			philo_process(ph, i + 1);
+		i++;
+	}
+	if (pthread_create(&watcher, NULL, full_watcher, ph) != 0)
+		return (error_msg("Thread creation failed"),
+			end_simulation(ph, i, 1));
+	sem_wait(ph->stop);
+	end_simulation(ph, ph->nb_philos, 0);
+	i = -1;
+	while (++i < ph->nb_philos)
+		sem_post(ph->full);
+	pthread_join(watcher, NULL);
+	return (0);
 }

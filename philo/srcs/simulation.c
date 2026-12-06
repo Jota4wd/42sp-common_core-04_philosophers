@@ -12,22 +12,47 @@
 
 #include "philo.h"
 
-static void	join_threads(t_table *table);
-static int	create_threads(t_table *table);
-
-void	start_simulation(t_table *table)
+/*
+** Todas as threads esperam o mesmo start_time, marcado um pouco no futuro,
+** para que a criação sequencial não dê vantagem às primeiras.
+*/
+static void	set_start_time(t_table *table)
 {
-	table->data.start_time = get_time_us();
-	if (table->data.nb_philos == 1)
+	int	i;
+
+	table->data.start_time = get_time_us() + 1000
+		+ table->data.nb_philos * 50L;
+	i = 0;
+	while (i < table->data.nb_philos)
 	{
-		printf("0 1 has taken a fork\n");
-		usleep(table->data.time_to_die);
-		printf("%s%ld 1 died%s\n", RED, table->data.time_to_die / 1000, RESET);
-		return ;
+		table->philos[i].last_meal = table->data.start_time;
+		i++;
 	}
-	if (create_threads(table) != 0)
-		return ;
-	join_threads(table);
+}
+
+int	start_simulation(t_table *table)
+{
+	int	created;
+	int	i;
+
+	set_start_time(table);
+	if (pthread_create(&table->monitor, NULL, monitor_routine, table) != 0)
+		return (error_exit("Thread creation failed"), 1);
+	created = 0;
+	while (created < table->data.nb_philos
+		&& pthread_create(&table->philos[created].thread, NULL,
+			philo_routine, &table->philos[created]) == 0)
+		created++;
+	if (created < table->data.nb_philos)
+	{
+		error_exit("Thread creation failed");
+		stop_simulation(&table->data);
+	}
+	i = 0;
+	while (i < created)
+		pthread_join(table->philos[i++].thread, NULL);
+	pthread_join(table->monitor, NULL);
+	return (created < table->data.nb_philos);
 }
 
 void	cleanup(t_table *table)
@@ -46,42 +71,4 @@ void	cleanup(t_table *table)
 	free(table->philos);
 	free(table->forks);
 	free(table->meal_locks);
-}
-
-static int	create_threads(t_table *table)
-{
-	int	i;
-
-	i = 0;
-	while (i < table->data.nb_philos)
-	{
-		pthread_mutex_lock(&table->meal_locks[i]);
-		table->philos[i].last_meal = table->data.start_time;
-		pthread_mutex_unlock(&table->meal_locks[i]);
-		i++;
-	}
-	if (pthread_create(&table->monitor, NULL, monitor_routine, table) != 0)
-		return (error_exit("Thread creation failed"), 1);
-	i = 0;
-	while (i < table->data.nb_philos)
-	{
-		if (pthread_create(&table->philos[i].thread, NULL,
-				philo_routine, &table->philos[i]) != 0)
-			return (error_exit("Thread creation failed"), 1);
-		i++;
-	}
-	return (0);
-}
-
-static void	join_threads(t_table *table)
-{
-	int	i;
-
-	i = 0;
-	while (i < table->data.nb_philos)
-	{
-		pthread_join(table->philos[i].thread, NULL);
-		i++;
-	}
-	pthread_join(table->monitor, NULL);
 }
